@@ -1,115 +1,100 @@
 # ⚙️ Machinist Mastery Tracker
 
-A progress tracking web app built around the **Two-Year CNC Mastery Plan for a Chico State AMAR Student**. Track your skills, milestones, shop time, self-assessment rubric, portfolio, and schedule your shop sessions through Google Calendar integration.
+A Next.js tracker app for the CNC mastery roadmap with cloud sync, passkey-only authentication, and a hidden recovery flow.
 
-## Features
+## What changed
 
-### 🗺️ Roadmap & Progress Tracking
-- Full two-year plan broken into 6 phases (Summer 2026 → Spring 2028)
-- Track 39 individual skills and 20 milestones
-- Visual progress bars for each phase and overall completion
-- Automatically highlights your current phase based on today's date
+- Cloud-backed persistence (Supabase) for roadmap, rubric, shop log, portfolio, and weekly notes
+- Passkey-only sign-in flow (WebAuthn)
+- Server-side route protection for tracker data routes
+- Hidden recovery portal for regaining access and re-enrolling passkeys
+- One-time localStorage → cloud import prompt when cloud data is empty
+- Export/import JSON still works
 
-### 📅 Google Calendar Integration
-- Connect your Google Calendar to see your existing schedule
-- Automatically finds free time slots in your week
-- Suggests optimal shop sessions (targets 8 hours/week)
-- One-click scheduling to book shop time directly to your calendar
-- Smart scheduling that spreads sessions across different days
+## Prerequisites
 
-### 📊 Instructor-Trust Rubric
-- Self-assessment based on the plan's 7-category rubric
-- Tracks: Safety, Preparation, Machine Care, Setup Discipline, Accuracy & Inspection, Communication, Reliability
-- Shows your score out of 30 (green-light threshold: 22/30)
-- Visual level indicators (Poor / Acceptable / Trusted)
-
-### 🛠️ Shop Log
-- Log every shop session with date, hours, activities, and lessons learned
-- Track safety incidents and maintain a safe-sessions streak
-- Running total of shop hours
-- Linked to your current phase
-
-### 📁 Portfolio Tracker
-- Document every part you make (mirrors the plan's portfolio workflow)
-- Checklist for: Drawing, CAM Setup, Setup Sheet, Inspection Report, Photos
-- Process notes for what failed and what worked
-- Completeness percentage for each entry
-
-### 📚 Prioritized Resources
-- Study resources from the plan in priority order (Daily → Weekly → As Needed → Reference)
-- Quick reference for what to study and when
-
-## Getting Started
-
-### Prerequisites
 - Node.js 18+
 - npm
+- Supabase free project
+- Vercel account (Hobby/free tier works)
 
-### Installation
+## Local setup
 
 ```bash
 cd tracker
 npm install
+cp .env.example .env.local
 ```
 
-### Running the App
+Fill `.env.local`:
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `AUTH_RP_ID` (e.g. `localhost` in dev)
+- `AUTH_ORIGIN` (e.g. `http://localhost:3000`)
+- `AUTH_RP_NAME`
+- `TRACKER_OWNER_ID` (single account ID string)
+- `TRACKER_SESSION_SECRET` (long random string)
+- `TRACKER_RECOVERY_CODE_HASH` (sha256 hash of your private recovery code)
+- Optional Google Calendar vars (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`)
+
+Run schema in Supabase SQL editor:
+
+- `tracker/supabase/schema.sql`
+
+Start app:
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+## Passkey enrollment and sign-in
 
-### Setting Up Google Calendar (Optional)
+1. Open hidden recovery portal directly: `/auth/recovery-portal`
+2. Enter recovery code to get temporary recovery grant
+3. You are redirected to `/auth/passkey/enroll` to register a passkey
+4. After enrollment, normal app access at `/` requires passkey authentication via `/auth/passkey`
 
-The calendar integration lets the app read your schedule and suggest/book shop time.
+Only passkey sign-in is shown in normal authentication UI.
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
-2. Create a new project (or use an existing one)
-3. Enable the **Google Calendar API**
-4. Create OAuth 2.0 credentials:
-   - Application type: Web application
-   - Authorized redirect URI: `http://localhost:3000/api/calendar/callback`
-5. Copy your Client ID and Client Secret
-6. Create a `.env.local` file in the `tracker/` directory:
+## Hidden recovery guidance
 
-```bash
-cp .env.example .env.local
-```
+- Recovery route is not linked in navigation or menus
+- Protect the route and recovery code offline (password manager or printed secure copy)
+- Recovery endpoint includes rate limiting safeguards
+- Recovery is intended only to restore account control and re-register passkeys
 
-7. Fill in your credentials:
+## Vercel deployment (free tier)
 
-```
-GOOGLE_CLIENT_ID=your_actual_client_id
-GOOGLE_CLIENT_SECRET=your_actual_client_secret
-GOOGLE_REDIRECT_URI=http://localhost:3000/api/calendar/callback
-```
+1. Import repository in Vercel
+2. Set **Root Directory** = `tracker`
+3. Add all environment variables from `.env.example`
+4. Deploy
+5. Set `AUTH_RP_ID` to your deployed domain (e.g. `your-app.vercel.app`)
+6. Set `AUTH_ORIGIN` to `https://your-app.vercel.app`
 
-8. Restart the dev server and click "Connect Google Calendar" in the Calendar tab.
+### Important passkey note
 
-## Data Storage
+WebAuthn/passkeys require HTTPS in production. Vercel provides HTTPS automatically.
+For local development, use `localhost` values for RP ID/origin.
 
-All progress data is stored in your browser's **localStorage**. This means:
-- Your data stays on your machine (private)
-- It persists between sessions
-- You can export/import your progress as JSON (use the buttons on the Roadmap tab)
-- **Back up regularly** using the Export feature
+## Data behavior
 
-## The Plan at a Glance
+- Tracker writes are optimistic: UI updates instantly
+- Writes are persisted to local fallback and cloud (`/api/state` upsert by user)
+- If cloud sync fails temporarily, local data remains available
+- On first authenticated cloud load, local data can be imported once if cloud state is empty
 
-| Phase | Period | Objective |
-|-------|--------|-----------|
-| Summer 2026 | Jun–Aug 2026 | Build the base layer (safety, metrology, Fusion CAM basics) |
-| Autumn 2026 | Sep–Dec 2026 | Turn limited machine time into high-value time |
-| Spring 2027 | Jan–May 2027 | Become independently useful on 2.5D CNC jobs |
-| Summer 2027 | Jun–Aug 2027 | Compress learning through focused repetition |
-| Autumn 2027 | Sep–Dec 2027 | Move from operator to process thinker |
-| Spring 2028 | Jan–May 2028 | Integrate everything into portfolio-grade projects |
+## Optional Google Calendar setup
 
-## Tech Stack
+1. Create Google OAuth credentials
+2. Authorized redirect URI: `http://localhost:3000/api/calendar/callback` (or production domain equivalent)
+3. Set the three Google env vars
 
-- **Next.js 15** with App Router
-- **TypeScript**
-- **Tailwind CSS** for styling
-- **Google Calendar API** (googleapis)
-- **localStorage** for progress persistence
+## Scripts
+
+- `npm run dev`
+- `npm run lint`
+- `npm run build`
+- `npm run test`
