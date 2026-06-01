@@ -2,7 +2,18 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { phases, rubricCategories, resources } from "@/lib/plan-data";
-import { loadProgress, saveProgress, ProgressData, ShopLogEntry, PortfolioEntry, exportProgress, importProgress } from "@/lib/storage";
+import {
+  loadProgress,
+  saveProgress,
+  loadCloudProgress,
+  saveCloudProgress,
+  ProgressData,
+  ShopLogEntry,
+  PortfolioEntry,
+  exportProgress,
+  importProgress,
+} from "@/lib/storage";
+import { isProgressEmpty } from "@/lib/progress-types";
 import PhaseCard from "@/components/PhaseCard";
 import RubricTracker from "@/components/RubricTracker";
 import CalendarPanel from "@/components/CalendarPanel";
@@ -13,17 +24,66 @@ type Tab = "roadmap" | "calendar" | "rubric" | "shop-log" | "portfolio" | "resou
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<Tab>("roadmap");
-  const [progress, setProgress] = useState<ProgressData>(loadProgress());
-  const [calendarConnected, setCalendarConnected] = useState(false);
+  const [progress, setProgress] = useState<ProgressData>(() => loadProgress());
+  const [calendarConnected] = useState(
+    typeof document !== "undefined" && document.cookie.includes("calendar_connected=true")
+  );
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<"idle" | "syncing" | "synced">("idle");
+  const [showImportPrompt, setShowImportPrompt] = useState(false);
 
   useEffect(() => {
-    setCalendarConnected(document.cookie.includes("calendar_connected=true"));
+    const localProgress = loadProgress();
+
+    async function hydrateFromCloud() {
+      try {
+        const cloud = await loadCloudProgress();
+        if (cloud.progress) {
+          setProgress(cloud.progress);
+          saveProgress(cloud.progress);
+        } else if (!isProgressEmpty(localProgress)) {
+          setShowImportPrompt(true);
+        }
+      } catch {
+        setCloudSyncError("Cloud sync unavailable, using local backup data.");
+      }
+    }
+
+    void hydrateFromCloud();
   }, []);
 
   const save = useCallback((data: ProgressData) => {
     setProgress(data);
     saveProgress(data);
+    setCloudSyncError(null);
+    setCloudStatus("syncing");
+
+    void saveCloudProgress(data)
+      .then(() => setCloudStatus("synced"))
+      .catch(() => {
+        setCloudStatus("idle");
+        setCloudSyncError("Could not sync to cloud. Your changes are still saved locally.");
+      });
   }, []);
+
+  async function importLocalToCloud() {
+    setCloudSyncError(null);
+    setCloudStatus("syncing");
+
+    try {
+      await saveCloudProgress(progress);
+      setShowImportPrompt(false);
+      setCloudStatus("synced");
+    } catch {
+      setCloudStatus("idle");
+      setCloudSyncError("Failed to import local data to cloud.");
+    }
+  }
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+    window.location.href = "/auth/passkey";
+  }
 
   function toggleSkill(id: string) {
     const updated = { ...progress, skills: { ...progress.skills, [id]: !progress.skills[id] } };
@@ -117,7 +177,6 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
-      {/* Header */}
       <header className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
@@ -132,10 +191,12 @@ export default function Home() {
               <p className="text-xs text-gray-500">
                 {completedSkills}/{totalSkills} skills • {completedMilestones}/{totalMilestones} milestones
               </p>
+              <button onClick={handleLogout} className="text-xs text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 mt-1">
+                Sign out
+              </button>
             </div>
           </div>
 
-          {/* Overall progress bar */}
           <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2 mt-3">
             <div
               className="h-2 rounded-full transition-all duration-500 bg-gradient-to-r from-blue-500 via-purple-500 to-green-500"
@@ -143,7 +204,6 @@ export default function Home() {
             />
           </div>
 
-          {/* Tabs */}
           <nav className="flex gap-1 mt-4 overflow-x-auto">
             {tabs.map((tab) => (
               <button
@@ -159,10 +219,25 @@ export default function Home() {
               </button>
             ))}
           </nav>
+
+          {(showImportPrompt || cloudSyncError || cloudStatus === "syncing" || cloudStatus === "synced") && (
+            <div className="mt-3 text-xs space-y-1">
+              {showImportPrompt && (
+                <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300">
+                  <span>Local progress found. Import it once to cloud sync?</span>
+                  <button onClick={importLocalToCloud} className="px-2 py-1 border rounded hover:bg-amber-50 dark:hover:bg-amber-950/30">
+                    Import now
+                  </button>
+                </div>
+              )}
+              {cloudStatus === "syncing" && <p className="text-blue-600">Syncing to cloud…</p>}
+              {cloudStatus === "synced" && <p className="text-green-600">Cloud sync complete.</p>}
+              {cloudSyncError && <p className="text-red-600">{cloudSyncError}</p>}
+            </div>
+          )}
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 py-8">
         {activeTab === "roadmap" && (
           <div className="space-y-6">
@@ -276,7 +351,6 @@ export default function Home() {
         )}
       </main>
 
-      {/* Footer */}
       <footer className="border-t border-gray-200 dark:border-gray-800 mt-12 py-6 text-center text-sm text-gray-400">
         <p>Machinist Mastery Tracker • Based on the Two-Year CNC Mastery Plan for Chico State AMAR</p>
         <p className="mt-1">Summer 2026 → Spring 2028 • Become the machinist God 🔧</p>

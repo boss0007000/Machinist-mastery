@@ -1,84 +1,83 @@
-// Local storage helpers for persisting progress data
+// Storage helpers for local fallback + cloud persistence
+
+import { defaultProgress, isProgressEmpty, sanitizeProgressData } from "@/lib/progress-types";
+
+export type { ProgressData, ShopLogEntry, PortfolioEntry, WeeklyNote } from "@/lib/progress-types";
 
 const STORAGE_KEY = "machinist-mastery-progress";
 
-export interface ProgressData {
-  skills: Record<string, boolean>;
-  milestones: Record<string, boolean>;
-  rubricScores: Record<string, number>;
-  shopLog: ShopLogEntry[];
-  portfolioEntries: PortfolioEntry[];
-  weeklyNotes: WeeklyNote[];
+export interface CloudProgressResponse {
+  progress: import("@/lib/progress-types").ProgressData | null;
+  updatedAt: string | null;
 }
 
-export interface ShopLogEntry {
-  id: string;
-  date: string;
-  hours: number;
-  phase: string;
-  activities: string;
-  lessonsLearned: string;
-  safetyIncidents: number;
-}
-
-export interface PortfolioEntry {
-  id: string;
-  date: string;
-  partName: string;
-  description: string;
-  phase: string;
-  hasDrawing: boolean;
-  hasCAM: boolean;
-  hasSetupSheet: boolean;
-  hasInspectionReport: boolean;
-  hasPhotos: boolean;
-  processNotes: string;
-}
-
-export interface WeeklyNote {
-  id: string;
-  weekStart: string;
-  hoursInShop: number;
-  focusAreas: string;
-  achievements: string;
-  nextWeekGoals: string;
-}
-
-const defaultProgress: ProgressData = {
-  skills: {},
-  milestones: {},
-  rubricScores: {},
-  shopLog: [],
-  portfolioEntries: [],
-  weeklyNotes: [],
-};
-
-export function loadProgress(): ProgressData {
-  if (typeof window === "undefined") return defaultProgress;
+export function loadProgress(): import("@/lib/progress-types").ProgressData {
+  if (typeof window === "undefined") return { ...defaultProgress };
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) return JSON.parse(stored);
+    if (stored) return sanitizeProgressData(JSON.parse(stored));
   } catch {
-    // ignore parse errors
+    // ignore parse/storage errors
   }
-  return defaultProgress;
+  return { ...defaultProgress };
 }
 
-export function saveProgress(data: ProgressData): void {
+export function saveProgress(data: import("@/lib/progress-types").ProgressData): void {
   if (typeof window === "undefined") return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitizeProgressData(data)));
 }
 
-export function exportProgress(data: ProgressData): string {
-  return JSON.stringify(data, null, 2);
-}
+export async function loadCloudProgress(): Promise<CloudProgressResponse> {
+  const response = await fetch("/api/state", {
+    method: "GET",
+    credentials: "include",
+    cache: "no-store",
+  });
 
-export function importProgress(json: string): ProgressData | null {
-  try {
-    const parsed = JSON.parse(json);
-    if (parsed.skills && parsed.milestones) return parsed;
-  } catch {
-    // ignore
+  if (!response.ok) {
+    throw new Error("Failed to load cloud progress");
   }
-  return null;
+
+  const parsed = (await response.json()) as CloudProgressResponse;
+  return {
+    progress: parsed.progress ? sanitizeProgressData(parsed.progress) : null,
+    updatedAt: parsed.updatedAt ?? null,
+  };
+}
+
+export async function saveCloudProgress(data: import("@/lib/progress-types").ProgressData): Promise<void> {
+  const sanitized = sanitizeProgressData(data);
+  const response = await fetch("/api/state", {
+    method: "PUT",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ progress: sanitized }),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to save cloud progress");
+  }
+}
+
+export function clearLocalProgress(): void {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(STORAGE_KEY);
+}
+
+export function hasLocalProgress(): boolean {
+  return !isProgressEmpty(loadProgress());
+}
+
+export function exportProgress(data: import("@/lib/progress-types").ProgressData): string {
+  return JSON.stringify(sanitizeProgressData(data), null, 2);
+}
+
+export function importProgress(json: string): import("@/lib/progress-types").ProgressData | null {
+  try {
+    return sanitizeProgressData(JSON.parse(json));
+  } catch {
+    return null;
+  }
 }

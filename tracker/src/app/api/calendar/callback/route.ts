@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOAuth2Client } from "@/lib/calendar";
+import { getRequestSession } from "@/lib/session";
 
 export async function GET(request: NextRequest) {
+  const session = await getRequestSession(request);
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const searchParams = request.nextUrl.searchParams;
   const code = searchParams.get("code");
 
@@ -13,7 +19,6 @@ export async function GET(request: NextRequest) {
     const oauth2Client = getOAuth2Client();
     const { tokens } = await oauth2Client.getToken(code);
 
-    // Redirect back to the app with tokens stored in a cookie
     const response = NextResponse.redirect(new URL("/", request.url));
     response.cookies.set("calendar_access_token", tokens.access_token || "", {
       httpOnly: true,

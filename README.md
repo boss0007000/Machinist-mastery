@@ -27,4 +27,4 @@ npm run dev
 
 Then open http://localhost:3000
 
-See [tracker/README.md](./tracker/README.md) for full setup including Google Calendar integration.
+See [tracker/README.md](./tracker/README.md) for full setup including Supabase cloud sync, passkey auth, hidden recovery, and Google Calendar integration.

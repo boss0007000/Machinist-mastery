@@ -20,7 +20,6 @@ export default function ShopLog({ entries, currentPhase, onAddEntry }: ShopLogPr
   });
 
   const totalHours = entries.reduce((sum, e) => sum + e.hours, 0);
-  const totalIncidents = entries.reduce((sum, e) => sum + e.safetyIncidents, 0);
   const consecutiveSafeDays = getConsecutiveSafeDays(entries);
 
   function getConsecutiveSafeDays(logs: ShopLogEntry[]): number {
