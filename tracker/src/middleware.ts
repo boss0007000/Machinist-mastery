@@ -2,14 +2,11 @@ import { jwtVerify } from "jose";
 import { NextRequest, NextResponse } from "next/server";
 
 const SESSION_COOKIE = "tracker_session";
-const hiddenRecoveryPath = process.env.TRACKER_RECOVERY_PATH ?? "/auth/recovery-portal";
 
 function isPublicPath(pathname: string): boolean {
   if (pathname.startsWith("/_next") || pathname.startsWith("/favicon")) return true;
-  if (pathname.startsWith("/auth/passkey")) return true;
-  if (pathname.startsWith(hiddenRecoveryPath)) return true;
-  if (pathname.startsWith("/api/auth/passkey")) return true;
-  if (pathname === "/api/auth/recovery" || pathname === "/api/auth/session" || pathname === "/api/auth/logout") return true;
+  if (pathname.startsWith("/auth/login")) return true;
+  if (pathname.startsWith("/api/auth/login") || pathname === "/api/auth/logout" || pathname === "/api/auth/session") return true;
   return false;
 }
 
@@ -48,7 +45,7 @@ export async function middleware(request: NextRequest) {
   }
 
   const redirectUrl = request.nextUrl.clone();
-  redirectUrl.pathname = "/auth/passkey";
+  redirectUrl.pathname = "/auth/login";
   redirectUrl.searchParams.set("next", pathname);
   return NextResponse.redirect(redirectUrl);
 }

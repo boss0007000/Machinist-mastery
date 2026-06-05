@@ -3,23 +3,10 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
 const SESSION_COOKIE = "tracker_session";
-const FLOW_COOKIE = "tracker_auth_flow";
-const RECOVERY_COOKIE = "tracker_recovery_grant";
 
 export interface SessionPayload {
   sub: string;
-  authMethod: "passkey";
-}
-
-interface FlowPayload {
-  sub: string;
-  type: "auth" | "register";
-  challenge: string;
-}
-
-interface RecoveryPayload {
-  sub: string;
-  type: "recovery";
+  authMethod: "password";
 }
 
 function getSecret() {
@@ -82,61 +69,6 @@ export async function getServerSession(): Promise<SessionPayload | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   return await verifyToken<SessionPayload>(token);
-}
-
-export async function setFlowCookie(response: NextResponse, payload: FlowPayload) {
-  const token = await signToken(payload, "10m");
-  response.cookies.set(FLOW_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 600,
-  });
-}
-
-export async function getFlowFromRequest(request: NextRequest): Promise<FlowPayload | null> {
-  const token = request.cookies.get(FLOW_COOKIE)?.value;
-  if (!token) return null;
-  return await verifyToken<FlowPayload>(token);
-}
-
-export function clearFlowCookie(response: NextResponse) {
-  response.cookies.set(FLOW_COOKIE, "", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 0,
-  });
-}
-
-export async function setRecoveryGrant(response: NextResponse) {
-  const token = await signToken({ sub: ownerId(), type: "recovery" }, "15m");
-  response.cookies.set(RECOVERY_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 900,
-  });
-}
-
-export function clearRecoveryGrant(response: NextResponse) {
-  response.cookies.set(RECOVERY_COOKIE, "", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 0,
-  });
-}
-
-export async function hasRecoveryGrant(request: NextRequest): Promise<boolean> {
-  const token = request.cookies.get(RECOVERY_COOKIE)?.value;
-  if (!token) return false;
-  const payload = await verifyToken<RecoveryPayload>(token);
-  return Boolean(payload && payload.type === "recovery" && payload.sub === ownerId());
 }
 
 export function getOwnerId() {
