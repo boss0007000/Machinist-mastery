@@ -1,13 +1,12 @@
 # ⚙️ Machinist Mastery Tracker
 
-A Next.js tracker app for the CNC mastery roadmap with cloud sync, passkey-only authentication, and a hidden recovery flow.
+A Next.js tracker app for the CNC mastery roadmap with cloud sync and simple password authentication.
 
 ## What changed
 
 - Cloud-backed persistence (Supabase) for roadmap, rubric, shop log, portfolio, and weekly notes
-- Passkey-only sign-in flow (WebAuthn)
+- Simple password login — no passkeys, no user accounts, no database auth tables
 - Server-side route protection for tracker data routes
-- Hidden recovery portal for regaining access and re-enrolling passkeys
 - One-time localStorage → cloud import prompt when cloud data is empty
 - Export/import JSON still works
 
@@ -31,13 +30,20 @@ Fill `.env.local`:
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
-- `AUTH_RP_ID` (e.g. `localhost` in dev)
-- `AUTH_ORIGIN` (e.g. `http://localhost:3000`)
-- `AUTH_RP_NAME`
 - `TRACKER_OWNER_ID` (single account ID string)
 - `TRACKER_SESSION_SECRET` (long random string)
-- `TRACKER_RECOVERY_CODE_HASH` (sha256 hash of your private recovery code)
+- `TRACKER_PASSWORD_HASH` (SHA-256 hash of your chosen password — see below)
 - Optional Google Calendar vars (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`)
+
+### Generating TRACKER_PASSWORD_HASH
+
+Pick a strong password and hash it with PBKDF2-SHA256 using Node.js:
+
+```bash
+node -e "const c=require('crypto'); console.log(c.pbkdf2Sync('YOUR_PASSWORD','machinist-mastery',100000,32,'sha256').toString('hex'))"
+```
+
+Replace `YOUR_PASSWORD` with your chosen password. Paste the resulting hex string as `TRACKER_PASSWORD_HASH`.
 
 Run schema in Supabase SQL editor:
 
@@ -49,35 +55,16 @@ Start app:
 npm run dev
 ```
 
-## Passkey enrollment and sign-in
+## Sign-in
 
-1. Open hidden recovery portal directly: `/auth/recovery-portal`
-2. Enter recovery code to get temporary recovery grant
-3. You are redirected to `/auth/passkey/enroll` to register a passkey
-4. After enrollment, normal app access at `/` requires passkey authentication via `/auth/passkey`
-
-Only passkey sign-in is shown in normal authentication UI.
-
-## Hidden recovery guidance
-
-- Recovery route is not linked in navigation or menus
-- Protect the route and recovery code offline (password manager or printed secure copy)
-- Recovery endpoint includes rate limiting safeguards
-- Recovery is intended only to restore account control and re-register passkeys
+Visit `/auth/login` and enter your password. The session cookie lasts 30 days.
 
 ## Vercel deployment (free tier)
 
 1. Import repository in Vercel
 2. Set **Root Directory** = `tracker`
-3. Add all environment variables from `.env.example`
+3. Add all environment variables listed above
 4. Deploy
-5. Set `AUTH_RP_ID` to your deployed domain (e.g. `your-app.vercel.app`)
-6. Set `AUTH_ORIGIN` to `https://your-app.vercel.app`
-
-### Important passkey note
-
-WebAuthn/passkeys require HTTPS in production. Vercel provides HTTPS automatically.
-For local development, use `localhost` values for RP ID/origin.
 
 ## Data behavior
 

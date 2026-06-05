@@ -82,7 +82,7 @@ export default function Home() {
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
-    window.location.href = "/auth/passkey";
+    window.location.href = "/auth/login";
   }
 
   function toggleSkill(id: string) {
